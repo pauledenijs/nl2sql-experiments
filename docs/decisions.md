@@ -563,3 +563,27 @@ Apply `sql/03_codebook.sql` after `sql/01_schema.sql` in `make test-db`. Require
 **Restore sentence-level position semantics during segmentation.**
 
 The generator currently writes story-global zones as `word_position`, contrary to the 09-09 decision. Keep that standing decision: assign positions within each sentence when segmentation is implemented. Because the original zone is the join key to `words.tsv`, retain it in an explicit mapping or separate column rather than discard it. The representation for preserving that source key remains to be chosen.
+
+## 2026-12-01 - Validate supplied sentence alignment
+
+**Use the aligned CoNLL-X source for sentence membership.**
+
+Validate `parses/ud/stories-aligned.conllx`, stored locally as `data/source/stories-aligned.conllx`. Because its sentence blocks contain source TokenIds, map sentence membership by story and zone rather than infer boundaries from terminal punctuation.
+
+**Verify published sentence counts per story.** 
+
+All ten observed per-story sentence counts match the published values exactly, totaling 485. Tests assert both the per-story counts and the total.
+
+The downloaded corpus has eleven more word positions than the published counts, with no difference in per-story sentence totals. Equal totals are consistent with offsetting additions and removals, so they establish neither unchanged text nor unchanged sentence boundaries. The cause remains unresolved.
+
+**Verify complete and unambiguous zone coverage.**
+
+Distinct story/zone keys from the aligned file exactly match all 10,256 positions in `all_stories.tok`, with no positions unique to either source. No zone belongs to multiple sentence blocks. Because a corpus word may correspond to several parse tokens, derive membership from grouped zones rather than treating every parse row as a separate stimulus.
+
+**Validate the observed TokenId forms.** 
+
+The file contains unsuffixed IDs, numeric subtoken suffixes, and `.word` suffixes. No `.whole` suffixes occur. Because all observed forms identify their source zone through the first two components, retain that mapping and reject unrecognized suffixes.
+
+**Separate source validation from builder integration.**
+
+The builder still emits placeholder sentence numbers and story-global positions. Next, number sentences within each story and rank distinct zones within each sentence, preserving the original zone mapping. Because whole-story model input remains unchanged, updating positional metadata does not require recomputing surprisal.
