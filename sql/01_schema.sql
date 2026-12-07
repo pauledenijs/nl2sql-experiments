@@ -23,7 +23,8 @@ CREATE TABLE stimuli (
 	word_position INTEGER NOT NULL,
 	word TEXT NOT NULL,
 	zipf_frequency DOUBLE PRECISION,
-	surprisal_nats DOUBLE PRECISION,
+	surprisal_nats DOUBLE PRECISION NOT NULL,
+    zone INTEGER NOT NULL,
 	
 	CONSTRAINT stimuli_story_id_fk
 		FOREIGN KEY (story_id)
@@ -32,7 +33,10 @@ CREATE TABLE stimuli (
 
 	CHECK (sentence_num >= 1),
 	CHECK (word_position >= 1),
-	UNIQUE (story_id, sentence_num, word_position)
+    CHECK (zone >= 1),
+
+	UNIQUE (story_id, sentence_num, word_position),
+    UNIQUE (story_id, zone)
 );
 
 CREATE TABLE responses (

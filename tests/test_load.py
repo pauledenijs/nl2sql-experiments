@@ -86,6 +86,25 @@ def test_valid_stub_loads_expected_rows(clean_db):
         assert conn.execute("SELECT count(*) FROM stimuli").fetchone()[0] == 50
         assert conn.execute("SELECT count(*) FROM dataset_versions").fetchone()[0] == 1
 
+        status = conn.execute(
+            "SELECT validation_status FROM dataset_versions"
+        ).fetchone()[0]
+
+        documented = conn.execute(
+            """
+            SELECT 1
+            FROM public.codebook
+            WHERE table_name = 'dataset_versions'
+            AND column_name = 'validation_status'
+            AND value = %s
+            """,
+            (status,),
+        ).fetchone()
+
+        assert documented is not None, (
+            f"Undocumented validation_status: {status!r}"
+        )
+
 def test_second_load_refuses_populated_database(clean_db):
     files = {
         "stories": Path("data/source/stories.tsv"),
@@ -150,3 +169,24 @@ def test_unterminated_quote_rolls_back(clean_db):
         assert conn.execute("SELECT count(*) FROM stories").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM stimuli").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM dataset_versions").fetchone()[0] == 0
+
+def test_codebook_references_existing_columns(clean_db):
+    with psycopg.connect(clean_db) as conn:
+        missing = conn.execute("""
+            SELECT cb.table_name, cb.column_name, cb.value
+            FROM public.codebook AS cb
+            LEFT JOIN information_schema.columns AS col
+            ON col.table_schema = 'public'
+            AND col.table_name = cb.table_name
+            AND col.column_name = cb.column_name
+            WHERE col.column_name IS NULL
+            ORDER BY cb.table_name, cb.column_name, cb.value
+        """).fetchall()
+
+    assert not missing, (
+        "Codebook references nonexistent columns:\n"
+        + "\n".join(
+            f"{table}.{column} [{value}]"
+            for table, column, value in missing
+        )
+    )

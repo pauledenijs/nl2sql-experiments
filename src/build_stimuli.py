@@ -2,10 +2,15 @@ from pathlib import Path
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import csv
+from src.sentence_alignment import REPO_ROOT
+from src.sentence_alignment import(
+    build_sentence_positions,
+    read_ud_sentences,
+)
 
 MODEL_ID = "meta-llama/Llama-3.2-3B"
-SOURCE = Path("data/source/all_stories.tok")
-OUTPUT = Path("data/generated/stimuli_all_stories.tsv")
+SOURCE = REPO_ROOT / "data/source/all_stories.tok"
+OUTPUT = REPO_ROOT / "data/generated/stimuli_all_stories.tsv"
 OVERFLOW_POLICY = "error"
 
 EXPECTED_WORD_COUNTS = {
@@ -117,7 +122,7 @@ def score_subtokens(text, tok, aligned_ids, model):
 
     return surprisal_nats.cpu()
 
-def write_stimuli(path, records):
+def write_stimuli(path, records, sentence_positions):
     path.parent.mkdir(parents=True, exist_ok=True)
 
     with path.open("w", encoding="utf-8", newline="") as output:
@@ -130,23 +135,29 @@ def write_stimuli(path, records):
             "word",
             "zipf_frequency",
             "surprisal_nats",
+            "zone",
         ])
 
         for stimulus_id, (story_id, zone, word, surprisal) in enumerate(
             records, start=1
             ):
+
+            sentence_num, word_position = sentence_positions[story_id][zone]
         
             writer.writerow([
                 stimulus_id,
                 story_id,
-                1,      # provisional sentence number
-                zone,
+                sentence_num,
+                word_position,
                 word,
                 r"\N",  # deferred frequency: SQL NULL
                 surprisal,
+                zone,
             ])  
 
 def main():
+    sentence_positions = build_sentence_positions(read_ud_sentences())
+    
     tok = AutoTokenizer.from_pretrained(MODEL_ID, use_fast=True)
     if not tok.is_fast:
         raise ValueError("A fast tokenizer is required for character offsets")
@@ -210,7 +221,7 @@ def main():
         ])
 
         if word_surprisals.numel() != len(rows):
-            raise ValueError(f"Story {story_id}: non-finite word surprisal")
+            raise ValueError(f"Story {story_id}: word surprisal does not match corpus rows")
 
         torch.testing.assert_close(
             word_surprisals.sum(),
@@ -232,7 +243,7 @@ def main():
             f"Expected {expected_total} output rows, found {len(records)}"
         )
 
-    write_stimuli(OUTPUT, records)
+    write_stimuli(OUTPUT, records, sentence_positions)
     print(f"Wrote {len(records)} rows to {OUTPUT}")
     print("All stories fit the context limit; overflow policy was not triggered.")
 

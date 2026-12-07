@@ -587,3 +587,47 @@ The file contains unsuffixed IDs, numeric subtoken suffixes, and `.word` suffixe
 **Separate source validation from builder integration.**
 
 The builder still emits placeholder sentence numbers and story-global positions. Next, number sentences within each story and rank distinct zones within each sentence, preserving the original zone mapping. Because whole-story model input remains unchanged, updating positional metadata does not require recomputing surprisal.
+
+## 2026-12-07 - Integrate sentence-level stimuli and enforce metadata contracts
+
+**Share sentence parsing between the builder and tests.**
+
+Extract the aligned CoNLL-X reader into `src/sentence_alignment.py`, accept an explict source path, and anchor the default to the repository root. Keep the published sentence counts in one shared definition. Because the builder and tests require the same interpretation, avoid duplicate parsers and working-directory-dependent source paths.
+
+**Derive sentence-local positions from distinct source zones.**
+
+Collapse split parse tokens within each sentence while preserving order. Number sentences from 1 within each story and whole-word positions from 1 within each sentence. Because parse-token indices include separately tokenized punctuation, they cannot directly represent corpus word positions.
+
+**Retain the original zone in PostgreSQL.**
+
+Add positive, non-NULL `zone` to `stimuli`, enforce `UNIQUE(story_id, zone)`, and retain the existing sentence-local uniqueness constraint. Extend the loader, TSV writer, fixtures, and codebook to the eight-column contract. Because zone identifies the source word independently of segmentation, preserve it for direct joins and investigation without recomputing the mapping.
+
+**Require scored surprisal.**
+
+Make `surprisal_nats` NOT NULL. Because the pipeline supplies a BOS-conditioned value for each story's first word and scores every remaining word, missing surprisal has no intended meaning in the current dataset.
+
+**Define the current meaning of missing frequency.** 
+
+NULL frequency means SUBTLEX enrichment has not yet been performed for this dataset version. Because no lookup has run, NULL does not establish an unmatched wordform and must not be interpreted as zero frequency. Revisit the definition when the frequency join and unmatched-word policy exist.
+
+**Validate codebook references against the live schema.**
+
+Add a test that anti-joins every seeded codebook reference against PostgreSQL columns. Remove references to nonexistent `stimuli.condition` and `stimuli.length`, and correct `frequency` to `zip_frequency`. Because codebook metadata describes stored columns, keep planned conditions and derived-measure definitions in design documentation until their stored columns exist.
+
+**Document the loader's emitted status value.**
+
+Replace unsupported validation-status with `valid`. Extend the valid-load test to require documentation of the emitted value. Because an existing column can still have a stale value metadata, column-reference validation alone is insufficient.
+
+**Verify seeded codebook contents.**
+
+The rebuilt test dataset continas 28 codebook rows, including the frequency-NULL definition. Automated tests confirm that every seeded column reference exists and that the loader's emitted `valid` status is documented. Because row counts alone cannot establish correctness, use these checks to validate the contents.
+
+**Verifiy the final generation and loading sequence.**
+
+Rebuild `nl2sql_test`, pass all 13 targeted tests, regenerate the full TSV, and load it through the existing loader. The subsequent SQL query reported 10,256 words, 485 distinct story/sentence pairs, and zero missing surprisals.
+
+The automated tests separately verify complete source-zone coverage and contiguous sentence numbers and sentence-local positions across the corpus. All ten scoring inputs fit the 131,072-token context limit; the longest was story 6 at 1,350 tokens including BOS.
+
+**Open - restore condition metadata when `responses.condition` exists.**
+
+Re-add the column description, canonical `low_surprisal` and `high_surprisal` values, and deliberately noncanonical `LOW_SURPRISAL` and `HIGH_SURPRISAL` variants required. Because these variants are planted data-quality cases, preserve their definitions for generator implementation wihtout documenting a nonexistent column.

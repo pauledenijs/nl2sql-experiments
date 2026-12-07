@@ -47,7 +47,8 @@ COLUMNS = {
         "word_position",
         "word",
         "zipf_frequency",
-        "surprisal_nats"
+        "surprisal_nats",
+        "zone",
     ),
 }
 
